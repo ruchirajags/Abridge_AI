@@ -2,9 +2,26 @@
 
 > **From "I have an idea" to "I know exactly what to build."**
 
-AbridgeAI is a standalone AI-powered project planning and feasibility studio that turns rough ideas into structured, build-ready project plans. A Node.js/Express **backend** runs the deterministic planning pipeline (all stage logic), and a React **frontend** dashboard renders the results.
+AbridgeAI is a standalone AI-powered project planning and feasibility studio that turns rough ideas into structured, build-ready project plans. A Node.js/Express **backend** runs the planning pipeline, and a React **frontend** dashboard renders the results.
 
 ---
+
+## Screenshots
+
+| Overview — light theme | Planning run — dark theme |
+|:---:|:---:|
+| ![Overview dashboard](screenshots/overview-dashboard-light.png) | ![Planning run](screenshots/project-overview-dark.png) |
+| Dashboard with metrics, project history, and the live pipeline timeline. | A completed planning run with the 7-stage pipeline and feasibility score. |
+
+| Builder profile — dark theme | Research stage — dark theme |
+|:---:|:---:|
+| ![GitHub profile analysis](screenshots/Githubofperson-analysis-dark.png) | ![Research stage](screenshots/Research-dark.png) |
+| Builder profile built from public GitHub language signals. | Opportunity, risk, and direction scan for the idea as written. |
+
+| Starter scaffold — light theme |
+|:---:|
+| ![Starter scaffold](screenshots/scaffold-implementation-light.png) |
+| Generated starter project with file tree, README and PLAN.md — downloadable as a .zip. |
 
 ## What is AbridgeAI?
 
@@ -16,7 +33,7 @@ Developers often start with an idea without knowing:
 - how to structure the implementation
 - what to build first
 
-AbridgeAI answers all of these questions by running a deterministic planning pipeline on your project inputs.
+AbridgeAI answers all of these questions by running a seven-stage planning pipeline on your project inputs.
 
 ---
 
@@ -44,7 +61,7 @@ Complete Project Brief (exportable .md)
 
 ## Features
 
-- **7-stage planning pipeline** — orchestrated by a backend stage registry; reproducible: identical inputs produce byte-identical outputs
+- **7-stage planning pipeline** — a backend registry defines the order of the stages and their inputs
 - **Backend API** — Express server runs all pipeline logic (`GET /api/meta`, `POST /api/plan`, `POST /api/export`); the frontend consumes it
 - **Stage metadata endpoint** — stage names, order, and hints come from `GET /api/meta`, so the UI timeline never drifts from the backend
 - **Feasibility scoring** — a /100 score across five weighted axes (idea clarity, stack fit, scope, time realism, builder fit) with a GO / Proceed with caution / Rethink verdict
@@ -67,6 +84,15 @@ Complete Project Brief (exportable .md)
 ## Architecture
 
 Two layers — **backend** holds all planning logic, **frontend** is a thin React client that calls the API.
+
+```mermaid
+flowchart TD
+    UI["React dashboard"] -->|"fetch /api/*"| API["Express app"]
+    API --> PIPE["7-stage pipeline"]
+    PIPE -->|"Research, architecture, builder and brief"| LLM["Gemini → Groq → built-in fallback"]
+    LLM --> OUT["Cards, scaffold and brief"]
+    PIPE -->|"Other stages"| OUT
+```
 
 ```
 AbridgeAI/
@@ -98,9 +124,9 @@ AbridgeAI/
 │   │   ├── scaffold/             # Starter generators + file tree
 │   │   ├── services/
 │   │   │   ├── github.js         # GitHub API fetch + sample fallback
-│   │   │   ├── llm.js            # LLM orchestrator: Gemini → Groq → deterministic
-│   │   │   ├── gemini.js         # Gemini client (OpenAI-compatible), cached per idea-hash
-│   │   │   └── groq.js           # Groq client (OpenAI-compatible), cached per idea-hash
+│   │   │   ├── llm.js            # In-memory cache and provider fallback
+│   │   │   ├── gemini.js         # Gemini generateContent client
+│   │   │   └── groq.js           # Groq client (OpenAI-compatible)
 │   │   ├── utils/hash.js         # Deterministic hash + seeded pick
 │   │   └── export/markdown.js    # Markdown brief builder (legacy-safe)
 │   └── package.json              # express (only new dependency)
@@ -169,22 +195,19 @@ The repo is structured to deploy on Vercel out of the box:
   as a serverless function. Every `/api/*` request is rewritten to it, and all
   other routes fall back to the SPA's `index.html` (`vercel.json`).
 - **No long-lived process needed** — the pipeline runs inside the function
-  (max duration is set to 60s in `vercel.json` for the 4 LLM calls).
+  (max duration is set to 60s in `vercel.json` for the four LLM-enabled stages).
 
 ### Setting environment variables
 
 Set these in **Vercel → Project → Settings → Environment Variables** (never
 commit `.env` — it's gitignored):
 
-| Variable           | Required? | Example                          |
+| Variable           | Required? | Key source or default model      |
 |--------------------|-----------|----------------------------------|
-| `GEMINI_API_KEY`   | optional  | `AIza…` (from aistudio.google.com) |
+| `GEMINI_API_KEY`   | optional  | [Google AI Studio](https://aistudio.google.com/) |
 | `GEMINI_MODEL`     | optional  | `gemini-3.6-flash`               |
-| `GROQ_API_KEY`     | optional  | `gsk_…` (from console.groq.com)  |
+| `GROQ_API_KEY`     | optional  | [Groq Console](https://console.groq.com/) |
 | `GROQ_MODEL`       | optional  | `openai/gpt-oss-120b`            |
-
-Without a key the app runs fully deterministically (every badge shows
-`fallback`), so the deployment always works.
 
 ### Deploy steps
 
@@ -200,27 +223,22 @@ detected automatically and no extra build settings are required.
 
 ---
 
-## Optional: LLM-powered research
+## Gemini and Groq for research and planning
 
-The **Research**, **Architecture**, **Builder**, and **Brief** stages call
-Google's Gemini API for idea-specific content when a key is configured. If
-Gemini is missing, unparsable, or out of quota (the free tier allows ~20
-requests/day on `gemini-3.6-flash`), the fallback provider **Groq** (an
-OpenAI-compatible endpoint on fast inference hardware) is tried next; if that
-also fails, the stage falls back to the deterministic agents. Every other stage
-stays deterministic:
+The **Research**, **Architecture**, **Builder**, and **Brief** stages use Gemini
+for idea-specific content. If Gemini is unconfigured, unavailable, or returns
+invalid JSON, the stage tries Groq. If neither provider is available, the
+built-in agents generate the plan without an API key.
 
-1. Get a Gemini key at https://aistudio.google.com (primary).
-2. Get a Groq key at https://console.groq.com (fallback — helps when Gemini hits its daily quota).
-3. `copy .env.example .env` and set `GEMINI_API_KEY=...` (and `GROQ_API_KEY=...`).
-4. Restart the backend (`npm run server`)
+For local development, copy `.env.example` to `.env` at the repository root.
+Set `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/),
+`GROQ_API_KEY` from [Groq Console](https://console.groq.com/), or both.
+Restart the backend with `npm run server`.
 
-- Prompts live in `backend/src/prompts/prompts.js` — each defines the strict
-  JSON shape the stage expects, so output is concrete and idea-specific.
-- Results are cached per project-input hash, so repeated runs of the same idea
-  never re-bill and stay stable within a session (a `cached-llm` badge is shown).
-- No key, network failure, or API error = automatic fallback to the bundled
-  deterministic agents (shown as `fallback` in the UI). The app always works.
+Stage badges show the source of each result. The backend caches successful
+responses in memory, so a repeat request can show `LLM · cached` while the
+same process is running. See [the prompts](backend/src/prompts/prompts.js)
+and [provider selection](backend/src/services/llm.js) for details.
 
 ---
 
@@ -236,7 +254,7 @@ https://api.github.com/users/{username}/repos?per_page=100&sort=updated
 - No OAuth, no tokens, no private repositories, no authentication
 - The API is rate-limited at 60 requests/hour/IP for unauthenticated use (enforced on the backend, not the browser)
 - If GitHub is unavailable, rate-limited, or the username doesn't exist, the pipeline gracefully falls back to bundled sample data and labels the card accordingly
-- GitHub analysis is optional — leave the username blank to skip it
+- GitHub analysis is optional — leave the username blank to use sample data
 
 ---
 
@@ -256,10 +274,10 @@ Clearing browser data for the site resets everything.
 
 ## Limitations
 
-- **Deterministic default / optional LLM** — without a key, every stage computes deterministically from your inputs via hashed seeding (same inputs → same outputs). Setting `GEMINI_API_KEY` upgrades the research, architecture, builder, and brief stages to Gemini; setting `GROQ_API_KEY` (or leaving Gemini out of quota) routes them through Groq instead; feasibility, stack, and the scaffold stay deterministic.
-- **GitHub analysis is high-level** — language tallies from public repos give a rough signal, not a precise skill assessment. Treat the builder profile as directional, not definitive.
-- **Scaffold is a starting point** — the generated starter scaffold is not production-ready software. It provides a foundation with the right file structure and entry points, but requires real implementation work. The scaffold's own README includes the per-project install/run commands for its stack.
-- **Feasibility score is a planning estimate** — the /100 score is a structured heuristic, not a scientifically precise measurement. Use it to guide scoping conversations.
+- **Generated scaffolds** provide a starting point. Follow the generated README for stack-specific setup and implement the remaining project logic.
+- **Feasibility scores** estimate scope and effort. Revisit them as requirements change.
+- **GitHub signals** reflect public repository languages and only approximate a builder’s experience.
+- **Provider availability** affects generated text. Live responses may vary across runs. Without either API key, the planning stages use their deterministic fallbacks.
 
 ---
 
