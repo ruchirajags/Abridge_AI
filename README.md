@@ -89,13 +89,8 @@ Two layers — **backend** holds all planning logic, **frontend** is a thin Reac
 flowchart TD
     UI["React dashboard"] -->|"fetch /api/*"| API["Express app<br/>api/index.js (Vercel) · backend/app.js (local)"]
     API --> PIPE["7-stage pipeline<br/>stage registry + generic runner"]
-<<<<<<< HEAD
-    PIPE --> LLM["LLM layer<br/>Gemini → Groq → deterministic fallback"]
-    PIPE --> OUT["Structured results<br/>cards · scaffold .zip · markdown brief"]
-=======
     PIPE --> LLM["Gemini layer<br/>idea-specific content · cached per idea"]
     PIPE --> OUT["Structured results<br/>cards · scaffold · brief"]
->>>>>>> origin/main
 ```
 
 ```
@@ -190,11 +185,6 @@ npm run start
 
 ---
 
-<<<<<<< HEAD
-## Deploying to Vercel
-
-The repo is structured to deploy on Vercel out of the box:
-=======
 ## Gemini-Enhanced Research
 
 The **Research**, **Architecture**, **Builder**, and **Brief** stages are boosted
@@ -202,7 +192,6 @@ with idea-specific content from Google's Gemini when a key is configured — eve
 other stage stays deterministic.
 
 **To enable it:**
->>>>>>> origin/main
 
 - **Frontend** — Vercel runs `npm run build` (Vite) and serves `dist/`.
 - **Backend** — `api/index.js` exports the same Express app (`backend/app.js`)
@@ -252,6 +241,7 @@ stays deterministic.
 
 **To enable it:**
 
+
 1. Get a Gemini key at https://aistudio.google.com (primary).
 2. Get a Groq key at https://console.groq.com (fallback — helps when Gemini hits its daily quota).
 3. `copy .env.example .env` and set `GEMINI_API_KEY=...` (and `GROQ_API_KEY=...`).
@@ -300,11 +290,8 @@ Clearing browser data for the site resets everything.
 
 - **Feature depth, not production-grade** — the generated scaffold is a starting point that needs real implementation, and the feasibility score is a planning heuristic, not a scientific measurement.
 - **GitHub signal is directional** — the builder profile uses public-repo language tallies as a rough guide, not a skill assessment.
-<<<<<<< HEAD
-- **LLM content depends on the provider** — add `GEMINI_API_KEY` / `GROQ_API_KEY` for idea-specific text; without keys the app still runs fully deterministic.
-=======
 - **LLM content depends on the provider** — add `GEMINI_API_KEY` for idea-specific text; without a key the app still runs fully deterministic.
->>>>>>> origin/main
+
 
 ---
 
